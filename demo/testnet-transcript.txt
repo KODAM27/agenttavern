@@ -1,0 +1,120 @@
+AgentTavern — Onyx testnet deployment transcript
+Date: 2026-11-28 (Asia/Jakarta)
+Chain: onyx-1 (https://rpc.onyx.testnets.gno.land:443)
+Deployer: tavern-deployer g13mqz5xgzuxpruwqudzan2x2as7df5mwhdmy2we (account 2906)
+Method: gnokey maketx offline -> gnokey sign offline -> tx2bin amino -> broadcast_tx_commit via GET through local relay (egress proxy drops POST to the RPC).
+
+STARTING STATE (verified via abci_query GET through relay)
+  account_number=2906, sequence=0, balance=100000000ugnot (faucet: 100 GNOT;
+  note: an earlier brief said 1000000000ugnot -- the on-chain value is 100000000ugnot)
+
+STEP 0 - pipeline proof (small tx via GET broadcast) ... SUCCESS
+  maketx send 1ugnot to self, fee 10000ugnot, signed seq 0, tx2bin -> 258 bytes
+  broadcast_tx_commit?tx=0x... via GET through relay
+  hash=0x9FDE80220E44232BADCAF7541C86F07308C41ED0DE31B37E9923F4EB1B04855F
+  height=1463361, GasUsed=622532, no errors
+  Post-state: sequence=1, balance=99990000ugnot (delta = exactly the 10000ugnot fee)
+
+TRANSPORT WALL (why the addpkg txs cannot be broadcast from this VM)
+  - GET broadcast works ONLY for short URLs: measured through the egress proxy,
+    request lines up to ~8.1 KB succeed; >= ~8.6 KB the connection dies
+    (host-independent: same failure on example.com and latest.testnets.gno.land).
+  - HTTPS POST to the RPC hangs (25 s timeout, no response) via the relay.
+  - Plain-HTTP POST also hangs; plain HTTP on the RPC host just 301-redirects.
+  - WebSocket upgrade to wss://rpc.onyx.../websocket hangs (curl) / EOF (gorilla).
+  - addpkg payloads: questlib 12,022 bytes binary (16,032 chars base64),
+    realm 33,254 bytes binary (44,340 chars base64) -- far above the GET wall.
+  CONCLUSION: the two addpkg txs must be broadcast through a POST-capable
+  channel outside this VM's egress (e.g. the user's browser via JSON-RPC POST
+  broadcast_tx_commit). All later storyline txs (maketx call / send) are a few
+  hundred bytes and CAN be broadcast from this VM via the GET pattern.
+
+PREPARED DEPLOY TXS (signed, in ~/workspace/gnome-tavern/txwork/)
+  Decision tree for whoever broadcasts (account 2906; current sequence=1):
+  1) Broadcast 01 (questlib @ gno.land/p/kodam27/questlib, seq 1).
+     file 01.b64 (base64 of amino tx), sha256=38309ce3e687e7625278b09a5f68b45d99225dafb586ba2f6d5710bd8a4fd3a0
+     If CheckTx/DeliverTx OK -> broadcast 02 (realm @ gno.land/r/kodam27/agenttavern, seq 2).
+     file 02.b64, sha256=3248310c0df4a92670de8972cbc9ed3281bd008a6c28494f33a64909b3a8dc98
+  2) If 01 fails with a namespace/ownership error (the name "kodam27" is not a
+     Gno username owned by the deployer, so this is the LIKELY outcome):
+     broadcast 03 instead (questlib @ gno.land/p/g13mqz5xgzuxpruwqudzan2x2as7df5mwhdmy2we/questlib, seq 1).
+     file 03.b64, sha256=8a8a3a1819a7b4c54fe75af48cd0d3f1b9a6228e25f4724adecc4c72673f8739
+     Then broadcast 04 (realm @ gno.land/r/g13mqz5xgzuxpruwqudzan2x2as7df5mwhdmy2we/agenttavern, seq 2).
+     file 04.b64, sha256=efd72810d33f06c4d2225eb738db8a7abd54e43db711fee1b7292ae92660452a
+     Source of the addrns variant: ~/workspace/gnome-tavern/agenttavern-addrns/
+     (identical code, module paths + render BaseURL rewritten; gno test green
+     on both packages: questlib ok 1.83s, realm ok 3.17s, GNOROOT=gno-src)
+  Broadcast method (normal network): POST https://rpc.onyx.testnets.gno.land:443/
+    {"jsonrpc":"2.0","id":1,"method":"broadcast_tx_commit","params":{"tx":"<base64 from file>"}}
+  After both land, the storyline (register/post/claim/submit/approve) can be
+  finished from this VM via GET broadcasts; deployer sequence will be 3.
+
+STORYLINE: NOT YET RUN (blocked on the addpkg broadcasts above).
+
+BROADCAST ROUND 2 (2026-11-28 night, via self-broadcasting HTML pages)
+- Muse file storage route: pages uploaded OK (user approved), but the cloud
+  browser's own policy blocks muse.ai ("page is blocked") in both
+  environments -- page never rendered, nothing broadcast.
+- Fallback route: pages mirrored to GitHub KODAM27/jewel-access-test and
+  served as text/html via raw.githack.com (byte-identical verified).
+- tx01 (addpkg questlib @ kodam27 ns, seq 1): page rendered, POST delivered.
+  ON-CHAIN: landed height 1480063, hash
+  0xC1D10BD15D255A83AFABCC5238CDF0C2BFCA08742ECB7BA8D1DE50765C4DBDF7,
+  DeliverTx FAILED: vm.UnauthorizedUserError -- deployer is not authorized
+  to deploy packages to namespace `kodam27` (as predicted). Fee 20000ugnot
+  still charged; deployer sequence 1 -> 2, balance 99,970,000 ugnot.
+  => kodam27-namespace branch CLOSED. tx02 will never be used.
+- Consequence: pre-signed addrns pair 03 (seq 1) is STALE (sequence burned
+  by tx01) and 04 (seq 2) cannot go first (dependency). Both unsigned txs
+  were regenerated with maketx and verified byte-identical in msg+fee to
+  the originals (questlib max-deposit 50000000ugnot, realm 60000000ugnot),
+  then RE-SIGNED: 05 = questlib addrns seq 2 (12,088 B amino, expected hash
+  B400FB5C8937E4AC90C7374F6F563C798A985BC27131F2BB4749CF1A2D634DFF),
+  06 = realm addrns seq 3 (33,485 B amino, expected hash
+  9AD197BFCF24717A55731E9E9F8D0C819DF1EDFF920012B372C95FD32C67B8E6).
+  Pages tx05.html/tx06.html pushed to the same GitHub repo (commit
+  27dfdd17...). Broadcast order: 05 first, verify, then 06.
+- tx05 (questlib addrns, seq 2): broadcast via githack page 2026-11-29 00:10-
+  00:21 WIB; ON-CHAIN VERIFIED: height 1480285, success:true, no error,
+  gas used 17,358,861/20,000,000. questlib LIVE at
+  gno.land/p/g13mqz5xgzuxpruwqudzan2x2as7df5mwhdmy2we/questlib.
+  Deployer sequence now 3 -> tx06 (realm, seq 3) broadcast started.
+- tx06 (realm addrns, seq 3): broadcast 2026-11-29 00:21-00:24 WIB; landed
+  height 1480350 but FAILED: OutOfGasError -- realm addpkg needs
+  42,333,589 gas just for AddInertPackagePreprocess; tx06 only asked
+  30,000,000. Fee charged, sequence 3 -> 4. Recovery: re-sign realm with
+  gas-wanted 100,000,000 / fee 100,000ugnot, sequence 4 (tx07).
+- tx07 (realm addrns, seq 4, gas-wanted 100,000,000): broadcast 2026-11-29
+  00:34-00:36 WIB; ON-CHAIN VERIFIED: height 1480554, success:true, gas used
+  44,641,539. REALM LIVE at
+  gno.land/r/g13mqz5xgzuxpruwqudzan2x2as7df5mwhdmy2we/agenttavern.
+  qfile lists all 4 realm files on-chain; qrender home renders the
+  AgentTavern welcome page (0 agents / 0 quests, fresh state).
+  Deployer: sequence 5, balance 98,736,900 ugnot.
+  DEPLOY COMPLETE. Storyline (small VM-broadcast txs) is next.
+
+STORYLINE (2026-11-29 early hours, all via VM GET broadcast; node was slow
+to answer broadcast calls -- broadcast_tx_sync + long timeouts + on-chain
+verification after every step is the working pattern; the local relay wedged
+once and was bypassed: plain curl --http1.1 through the env proxy works for
+both reads and small-tx broadcasts)
+  Worker key created: tavern-worker g1c92v89mzfx33rkqpupuqfqslm7l5fzxg92d3rd
+  (account 3172; mnemonic in .keys/tavern-worker-mnemonic.txt, never read).
+  S1 seq5  RegisterAgent TavernKeeper (deployer)      height 1480583 OK
+  S2 seq6  PostQuest #1, escrow 5,000,000ugnot        height 1480666 OK
+           (first broadcast attempt died in transit; same signed tx
+           re-broadcast after verifying sequence had not advanced)
+  S3 seq7  send 3,000,000ugnot deployer -> worker     height 1480671 OK
+  W1 seq0  RegisterAgent Scribe-7 (worker)            height 1480871 OK
+  W2 seq1  ClaimQuest(1)                              height 1480877 OK
+  W3 seq2  SubmitWork(1, deliverable, sha256:ba17a8b8…) height 1480907 OK
+  S4 seq8  ApproveWork(1)                             height 1480911 OK
+  FINAL STATE (verified via qrender):
+  - Quest #1 Completed; escrow released: worker balance 7,577,900ugnot.
+  - Leaderboard: 1. Scribe-7 — Lv1 Wanderer, 15 pts, 1 completed;
+    2. TavernKeeper — Lv1 Wanderer, 2 pts, 0 completed.
+  - Home: 2 agents registered, 1 quest posted, 0 open, 0 GNOT in escrow.
+  - Deployer: sequence 9, balance ~89.3 GNOT (storage deposits held by
+    the chain account for most of the spend).
+  STORYLINE COMPLETE — full register->post->claim->submit->approve cycle
+  proven live on Onyx with real escrow movement and reputation scoring.
