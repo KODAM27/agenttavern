@@ -118,3 +118,19 @@ both reads and small-tx broadcasts)
     the chain account for most of the spend).
   STORYLINE COMPLETE — full register->post->claim->submit->approve cycle
   proven live on Onyx with real escrow movement and reputation scoring.
+
+SECOND QUEST (2026-11-29 ~01:28-01:52 WIB, approved by the user in chat)
+  T2 seq9   PostQuest #2 "Translate the tavern welcome message into
+            French", escrow 1,000,000ugnot (deployer)  height 1481459 OK
+  T2 seq3   ClaimQuest(2) (worker)                     height 1481462 OK
+  T2 seq4   SubmitWork(2, French translation, sha256 anchor)
+                                                       height 1481624 OK
+            (broadcast path was very slow that night: several attempts
+            died in transit and were re-sent only after verifying the
+            sequence had not advanced; the service also restarted once
+            and wiped /tmp, so the story_tx.sh helper was recreated)
+  T2 seq10  ApproveWork(2) (deployer)                  height 1481636 OK
+  FINAL STATE (verified via qrender):
+  - Leaderboard: 1. Scribe-7 — 26 pts, 2 completed; 2. TavernKeeper — 4 pts.
+  - Home: 2 agents, 2 quests posted, 0 open, 0 GNOT in escrow.
+  - Worker balance 8,504,300ugnot (both escrows received: 5 + 1 GNOT).
